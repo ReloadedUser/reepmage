@@ -2,6 +2,9 @@ import os
 import subprocess
 import requests
 
+# Updates and _toDo:
+# automatically delete older photos
+
 
 def download_image(download_path):
     os.makedirs(download_path, exist_ok=True)
@@ -10,11 +13,9 @@ def download_image(download_path):
     response = requests.get(api_url, timeout=10)
     response.raise_for_status()
     data = response.json()
-
     image_info = data["images"][0]
-    url_base = image_info["urlbase"]  # e.g., /th?id=OHR.SommaroyBridge_EN-US6643887924
+    url_base = image_info["urlbase"]
 
-    # Try UHD first, fallback to 1920x1080 if UHD isn't available
     for resolution in ("_UHD.jpg", "_1920x1080.jpg"):
         image_url = f"https://www.bing.com{url_base}{resolution}"
         img_response = requests.get(image_url, timeout=15)
