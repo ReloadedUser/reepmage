@@ -1,7 +1,9 @@
 import os
 import subprocess
 import requests
+from pathlib import Path
 
+#mage for all Linux dist  #gsettings
 # Updates and _toDo:
 # automatically delete older photos
 
@@ -26,20 +28,28 @@ def download_image(download_path):
                 f.write(img_response.content)
             return file_path
 
-    return None
-
 
 def set_wallpaper(file_path):
     if not file_path or not os.path.isfile(file_path):
-        print("No valid wallpaper file found.")
-        return
+        raise FileNotFoundError ("No valid wallpaper file found.")
 
-    uri = f"file://{os.path.abspath(file_path)}"
-    for key in ("picture-uri", "picture-uri-dark"):
-        subprocess.run(
-            ["gsettings", "set", "org.gnome.desktop.background", key, uri],
-            check=True,
-        )
+
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+    session = os.environ.get("DESKTOP_SESSION", "").lower()
+    combined = f"{desktop}:{session}"
+
+    if "kde" in combined or "plasma" in combined:
+        abs_path = str(Path(file_path).expanduser().resolve())
+        subprocess.run(["plasma-apply-wallpaperimage", abs_path], check=True)
+    elif "gnome" in combined:
+        image_path = f"file://{os.path.abspath(file_path)}"
+        for key in ("picture-uri", "picture-uri-dark"):
+            subprocess.run(
+                ["gsettings", "set", "org.gnome.desktop.background", key, image_path],
+                check=True,
+            )
+    else:
+        raise OSError ("It looks like you aren't using GNOME or KDE. This program doesn't support other desktop environments.")
 
 
 def main():
