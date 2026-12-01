@@ -1,11 +1,12 @@
 import os
 import subprocess
 import requests
+import ctypes
 from pathlib import Path
 
-#mage for all Linux dist  #gsettings
 # Updates and _toDo:
 # automatically delete older photos
+
 
 
 def download_image(download_path):
@@ -14,6 +15,7 @@ def download_image(download_path):
     api_url = "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1"
     response = requests.get(api_url, timeout=10)
     response.raise_for_status()
+
     data = response.json()
     image_info = data["images"][0]
     url_base = image_info["urlbase"]
@@ -21,9 +23,11 @@ def download_image(download_path):
     for resolution in ("_UHD.jpg", "_1920x1080.jpg"):
         image_url = f"https://www.bing.com{url_base}{resolution}"
         img_response = requests.get(image_url, timeout=15)
+
         if img_response.status_code == 200:
             filename = f"{url_base.split('id=')[1]}{resolution}"
             file_path = os.path.join(download_path, filename)
+
             with open(file_path, "wb") as f:
                 f.write(img_response.content)
             return file_path
@@ -33,12 +37,20 @@ def set_wallpaper(file_path):
     if not file_path or not os.path.isfile(file_path):
         raise FileNotFoundError ("No valid wallpaper file found.")
 
-
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
     session = os.environ.get("DESKTOP_SESSION", "").lower()
     combined = f"{desktop}:{session}"
 
-    if "kde" in combined or "plasma" in combined:
+
+    if os.name == "nt":
+        abs_path_win = os.path.abspath(file_path)
+        SPI_SETDESKWALLPAPER = 20
+        SPIF_UPDATEINIFILE = 0x01
+        SPIF_SENDWININICHANGE = 0x02
+        ctypes.windll.user32.SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, abs_path_win,SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE)
+
+
+    elif "kde" in combined or "plasma" in combined:
         abs_path = str(Path(file_path).expanduser().resolve())
         subprocess.run(["plasma-apply-wallpaperimage", abs_path], check=True)
     elif "gnome" in combined:
@@ -53,7 +65,9 @@ def set_wallpaper(file_path):
 
 
 def main():
-    download_path = "/home/matei/PycharmProjects/reepmage/Bing_images"
+    #download_path = "/home/matei/PycharmProjects/reepmage/Bing_images"
+    download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images"  # configure this for you own dowloads folder
+
     saved_file = download_image(download_path)
     set_wallpaper(saved_file)
 
