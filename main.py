@@ -22,6 +22,14 @@ def most_recent_file(download_path):
     return most_recent
 
 
+def cleanup_images(download_path):
+    for entry in os.scandir(download_path):
+        os.remove(entry.path)
+    saved_file=download_image(download_path)
+    set_wallpaper(saved_file)
+
+
+
 def download_image(download_path):
     os.makedirs(download_path, exist_ok=True)
 
@@ -78,15 +86,17 @@ def set_wallpaper(file_path):
                 check=True,
             )
     else:
-        raise OSError ("It looks like you aren't using GNOME or KDE. This program doesn't support other desktop environments.")
+        raise OSError ("It looks like you aren't using GNOME or KDE on Linux. This program doesn't support other desktop environments.")
 
 
 def main():
-    #download_path = "/home/matei/PycharmProjects/reepmage/Bing_images"
     download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images" # configure this for you own dowloads folder
+    #cleanup_images(download_path) #deletes all the files and then download another one
 
     saved_file = download_image(download_path)
     set_wallpaper(saved_file)
+
+
 
 
 if __name__ == "__main__":
