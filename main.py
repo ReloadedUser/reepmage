@@ -8,6 +8,19 @@ from pathlib import Path
 # automatically delete older photos
 
 
+def most_recent_file(download_path):
+    most_recent = None
+    most_recent_time = 0
+
+    for entry in os.scandir(download_path):
+        if entry.is_file():
+            mod_time = entry.stat().st_mtime_ns
+            if mod_time > most_recent_time:
+                most_recent = entry.name
+                most_recent_time = mod_time
+
+    return most_recent
+
 
 def download_image(download_path):
     os.makedirs(download_path, exist_ok=True)
@@ -27,6 +40,10 @@ def download_image(download_path):
         if img_response.status_code == 200:
             filename = f"{url_base.split('id=')[1]}{resolution}"
             file_path = os.path.join(download_path, filename)
+
+            newest_file=most_recent_file(download_path) # checks if the file was already downloaded
+            if newest_file == filename: # button for more security-always download new file
+                exit(0)
 
             with open(file_path, "wb") as f:
                 f.write(img_response.content)
@@ -66,7 +83,7 @@ def set_wallpaper(file_path):
 
 def main():
     #download_path = "/home/matei/PycharmProjects/reepmage/Bing_images"
-    download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images"  # configure this for you own dowloads folder
+    download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images" # configure this for you own dowloads folder
 
     saved_file = download_image(download_path)
     set_wallpaper(saved_file)
