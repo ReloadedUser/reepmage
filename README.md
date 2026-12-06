@@ -153,3 +153,5 @@ reepmage/
 ## Dependency
 
 - [`requests`](https://pypi.org/project/requests/) — HTTP requests for the Bing API and image downloads
+
+### README made by Copilot.
