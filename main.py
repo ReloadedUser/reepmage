@@ -1,7 +1,8 @@
 import os
+import json
+import shutil
 import subprocess
 import requests
-import ctypes
 from pathlib import Path
 
 # Updates and _toDo:
@@ -58,39 +59,73 @@ def download_image(download_path):
             return file_path
 
 
-def set_wallpaper(file_path):
-    if not file_path or not os.path.isfile(file_path):
-        raise FileNotFoundError ("No valid wallpaper file found.")
+def set_wallpaper(image_path):
+    path = Path(image_path).resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"Wallpaper not found: {path}")
 
+    abs_path = str(path)
+    uri = path.as_uri()  # Properly encodes spaces, #, ?, etc.
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
-    session = os.environ.get("DESKTOP_SESSION", "").lower()
-    combined = f"{desktop}:{session}"
 
+    if any(de in desktop for de in ("gnome", "ubuntu", "unity", "budgie")):
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.background", "picture-uri", uri], check=True)
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.background", "picture-uri-dark", uri], check=True)
 
-    if os.name == "nt":
-        abs_path_win = os.path.abspath(file_path)
-        SPI_SETDESKWALLPAPER = 20
-        SPIF_UPDATEINIFILE = 0x01
-        SPIF_SENDWININICHANGE = 0x02
-        ctypes.windll.user32.SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, abs_path_win,SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE)
+    elif "kde" in desktop or "plasma" in desktop:
+        if shutil.which("plasma-apply-wallpaperimage"):
+            subprocess.run(["plasma-apply-wallpaperimage", abs_path], check=True)
+        else:
+            qdbus = shutil.which("qdbus6") or shutil.which("qdbus") or shutil.which("qdbus-qt5")
+            if not qdbus:
+                raise RuntimeError("Neither plasma-apply-wallpaperimage nor qdbus found.")
+            safe_uri = json.dumps(uri)  # Safely escapes quotes for JS
+            script = f"""
+                var allDesktops = desktops();
+                for (var i = 0; i < allDesktops.length; i++) {{
+                    var d = allDesktops[i];
+                    d.wallpaperPlugin = "org.kde.image";
+                    d.currentConfigGroup = Array("Wallpaper", "org.kde.image", "General");
+                    d.writeConfig("Image", {safe_uri});
+                }}
+                """
+            subprocess.run([qdbus, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script],
+                           check=True)
 
+    elif "xfce" in desktop:
+        # Dynamically finds all connected monitors/workspaces
+        props = subprocess.check_output(["xfconf-query", "-c", "xfce4-desktop", "-l"], text=True).splitlines()
+        for prop in props:
+            if prop.endswith("/last-image"):
+                subprocess.run(["xfconf-query", "-c", "xfce4-desktop", "-p", prop, "-s", abs_path], check=True)
 
-    elif "kde" in combined or "plasma" in combined:
-        abs_path = str(Path(file_path).expanduser().resolve())
-        subprocess.run(["plasma-apply-wallpaperimage", abs_path], check=True)
-    elif "gnome" in combined:
-        image_path = f"file://{os.path.abspath(file_path)}"
-        for key in ("picture-uri", "picture-uri-dark"):
-            subprocess.run(
-                ["gsettings", "set", "org.gnome.desktop.background", key, image_path],
-                check=True,
-            )
+    elif "cinnamon" in desktop:
+        subprocess.run(["gsettings", "set", "org.cinnamon.desktop.background", "picture-uri", uri], check=True)
+
+    elif "mate" in desktop:
+        subprocess.run(["gsettings", "set", "org.mate.background", "picture-filename", abs_path], check=True)
+
+    elif os.environ.get("WAYLAND_DISPLAY"):
+        if shutil.which("swww"):
+            subprocess.run(["swww", "img", abs_path], check=True)
+        elif shutil.which("swaybg"):
+            subprocess.Popen(["swaybg", "-i", abs_path, "-m", "fill"])
+        else:
+            raise RuntimeError("No supported Wayland wallpaper utility found (install swww or swaybg).")
+
     else:
-        raise OSError ("It looks like you aren't using GNOME or KDE on Linux. This program doesn't support other desktop environments.")
+        if shutil.which("feh"):
+            subprocess.run(["feh", "--bg-fill", abs_path], check=True)
+        elif shutil.which("nitrogen"):
+            subprocess.run(["nitrogen", "--set-zoom-fill", abs_path, "--save"], check=True)
+        else:
+            raise RuntimeError("No supported X11 wallpaper utility found (install feh or nitrogen).")
 
 
 def main():
-    download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images" # configure this for you own dowloads folder
+    #download_path = Path.home() / "reepmage" / "Bing_images" #custom download path for general users
+
+    download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images" # my custom download path
     #cleanup_images(download_path) #deletes all the files and then download another one
 
     saved_file = download_image(download_path)
