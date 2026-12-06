@@ -1,35 +1,48 @@
 # reepmage
 
-Python script that downloads the daily Bing wallpaper and sets it as the desktop wallpaper.
+A Python script that downloads the daily Bing wallpaper and sets it as your desktop wallpaper.
 
 ## Features
 
-- Fetches the current Bing daily image.
-- Downloads the UHD image when available, with a `1920x1080` fallback.
-- Supports Windows, Ubuntu/KDE (Plasma), and Ubuntu/GNOME.
-- Skips the download if the newest image in the output folder is already the selected wallpaper.
-- Includes a cleanup function that deletes existing images before downloading a replacement.
+- Downloads the current Bing daily image.
+- Prefers the UHD (`_UHD.jpg`) image and falls back to `1920x1080`.
+- Avoids reapplying the newest image when it has already been downloaded.
+- Supports Windows and multiple Linux desktop environments.
+- Includes a cleanup mode that replaces all existing images with a new Bing wallpaper.
+- Writes runtime messages to `reepmage_log.log`.
 
-## Supported operating systems and desktop environments
+## Supported platforms
 
-| Platform | Desktop environment / mechanism | Support |
+| Platform | Desktop / mechanism | Supported |
 |---|---|---|
-| Windows | `SystemParametersInfoW` | Supported |
-| Linux | KDE Plasma via `plasma-apply-wallpaperimage` | Supported |
-| Linux | GNOME via `gsettings` | Supported |
-| Linux | Other desktop environments | Not supported |
+| Windows | `SystemParametersInfoW` | Planned, but not implemented in the current Linux-focused code |
+| GNOME, Ubuntu, Unity, Budgie | `gsettings` | Supported |
+| KDE / Plasma | `plasma-apply-wallpaperimage`, or `qdbus6` / `qdbus` / `qdbus-qt5` fallback | Supported |
+| XFCE | `xfconf-query` | Supported |
+| Cinnamon | `gsettings` | Supported |
+| MATE | `gsettings` | Supported |
+| Wayland compositors | `awww` or `swaybg` | Supported |
+| X11 desktops | `feh` or `nitrogen` | Supported |
 | macOS | — | Not supported |
 
-The Linux desktop detection uses `XDG_CURRENT_DESKTOP` and `DESKTOP_SESSION`. One of those values must contain `kde`, `plasma`, or `gnome`.
+Desktop detection uses `XDG_CURRENT_DESKTOP`. Wayland is detected with `WAYLAND_DISPLAY`, while X11 fallback tools are used when no desktop-specific mechanism is matched.
 
 ## Requirements
 
 - Python 3
-- `requests`
+- `requests >= 2.34.2`
 - Internet access
-- A supported operating system and desktop environment
-- KDE: the `plasma-apply-wallpaperimage` command
-- GNOME: the `gsettings` command
+- One of the supported desktop environments or wallpaper utilities
+
+### Linux wallpaper tools
+
+Install at least one appropriate tool for your desktop:
+
+- GNOME, Ubuntu, Unity, Budgie, Cinnamon, or MATE: `gsettings`
+- KDE / Plasma: `plasma-apply-wallpaperimage` or `qdbus`
+- XFCE: `xfconf-query`
+- Wayland: `awww` or `swaybg`
+- X11: `feh` or `nitrogen`
 
 ## Installation
 
@@ -41,7 +54,7 @@ cd reepmage
 python -m pip install -r requirements.txt
 ```
 
-On Linux, you may need to use `python3` and `pip3` instead:
+On Linux, you may need to use `python3` and `pip3`:
 
 ```bash
 python3 -m pip install -r requirements.txt
@@ -49,13 +62,13 @@ python3 -m pip install -r requirements.txt
 
 ## Configuration
 
-The download directory is configured in `main.py`:
+The default download path is hard-coded in `main.py`:
 
 ```python
 download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images"
 ```
 
-Change this path to any directory where you want wallpaper images saved. For example:
+Change it to your preferred directory, for example:
 
 ```python
 download_path = Path.home() / "Pictures" / "reepmage"
@@ -80,45 +93,63 @@ python3 main.py
 The script:
 
 1. Requests the latest Bing image metadata.
-2. Downloads the UHD version when available, otherwise the `1920x1080` version.
-3. Saves the image in the configured `Bing_images` directory.
+2. Tries the UHD resolution, then `1920x1080`.
+3. Saves the image in the configured directory.
 4. Sets the downloaded image as the desktop wallpaper.
 
-### Optional cleanup mode
+If the newest file already has the selected wallpaper filename, the script exits before downloading or applying it again.
 
-`cleanup_images(download_path)` removes all files in the download directory, downloads a new image, and sets it as the wallpaper.
+## Cleanup mode
 
-To enable it, uncomment this line in `main()`:
+`cleanup_images(download_path)` deletes the files in the download directory, downloads the latest Bing wallpaper, and applies it.
+
+To enable cleanup mode, uncomment this line in `main()`:
 
 ```python
 cleanup_images(download_path)
 ```
 
-The normal download line will remain active, so on repeated runs the script will usually exit before the new file is applied if the same wallpaper has already been downloaded.
+The cleanup function removes all entries in the folder, so use it only with a dedicated image directory.
+
+## Desktop environment behavior
+
+- GNOME/Ubuntu/Unity/Budgie set both `picture-uri` and `picture-uri-dark`.
+- KDE/Plasma first tries `plasma-apply-wallpaperimage`, then falls back to a `qdbus` script.
+- XFCE updates each XFCE desktop property ending in `/last-image`.
+- Cinnamon, MATE, Wayland, and X11 use their respective supported commands.
+- Unsupported environments raise a clear `RuntimeError` or `OSError` instead of silently failing.
 
 ## How it works
 
-- `download_image(download_path)` calls the Bing Image Archive API and tries `_UHD.jpg` before `_1920x1080.jpg`.
-- `most_recent_file(download_path)` checks the most recently modified file in the image directory.
-- `cleanup_images(download_path)` clears the image directory before downloading a replacement.
-- `set_wallpaper(file_path)` detects the operating system and desktop environment, then uses the appropriate wallpaper command or Windows API.
+- `download_image(download_path)` requests Bing metadata and downloads the first available supported resolution.
+- `most_recent_file(download_path)` identifies the newest file in the image directory.
+- `cleanup_images(download_path)` clears the directory, downloads a replacement, and sets it as the wallpaper.
+- `set_wallpaper(image_path)` detects the current desktop and invokes the matching wallpaper mechanism.
 - `main()` configures the download path and starts the download and wallpaper-setting process.
+
+## Logging
+
+Runtime messages are appended to `reepmage_log.log` in the directory where the script is run. Logging includes:
+
+- Successful wallpaper changes
+- Missing wallpaper files
+- Missing desktop utilities
 
 ## Notes
 
-- The script does not currently schedule automatic wallpaper changes; run it manually or add it to a task scheduler.
-- The request timeout is 10 seconds for metadata and 15 seconds for the image download.
-- The script exits with status code `0` when the newest file in the folder is already the selected Bing wallpaper.
-- Unsupported Linux desktop environments raise an `OSError` with instructions for supported environments.
+- The script does not schedule automatic wallpaper changes; run it manually or use your operating system's task scheduler.
+- Metadata requests time out after 10 seconds; image downloads time out after 15 seconds.
+- The script exits with status code `0` when the newest file already matches the selected Bing wallpaper.
+- Windows support is not currently implemented in `set_wallpaper()` even though it was planned in earlier documentation.
 
 ## Project structure
 
 ```text
 reepmage/
-├── main.py           # Image download and wallpaper-setting implementation
+├── main.py           # Image download and wallpaper implementation
 └── requirements.txt  # Python dependency
 ```
 
 ## Dependency
 
-- [`requests`](https://pypi.org/project/requests/) — HTTP requests for the Bing API and image download
+- [`requests`](https://pypi.org/project/requests/) — HTTP requests for the Bing API and image downloads
