@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import requests
 from pathlib import Path
+import logging
 
 # Updates and _toDo:
 # automatically delete older photos
@@ -62,22 +63,27 @@ def download_image(download_path):
 def set_wallpaper(image_path):
     path = Path(image_path).resolve()
     if not path.is_file():
+        logging.error(f"Wallpaper not found:{path}")
         raise FileNotFoundError(f"Wallpaper not found: {path}")
 
+
     abs_path = str(path)
-    uri = path.as_uri()  # Properly encodes spaces, #, ?, etc.
+    uri = path.as_uri()
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
 
     if any(de in desktop for de in ("gnome", "ubuntu", "unity", "budgie")):
         subprocess.run(["gsettings", "set", "org.gnome.desktop.background", "picture-uri", uri], check=True)
         subprocess.run(["gsettings", "set", "org.gnome.desktop.background", "picture-uri-dark", uri], check=True)
+        logging.info(f"Successfully set wallpaper on GNOME to: {uri}")
 
     elif "kde" in desktop or "plasma" in desktop:
         if shutil.which("plasma-apply-wallpaperimage"):
             subprocess.run(["plasma-apply-wallpaperimage", abs_path], check=True)
+            logging.info(f"Successfully set wallpaper on KDE/PLASMA to: {abs_path}")
         else:
             qdbus = shutil.which("qdbus6") or shutil.which("qdbus") or shutil.which("qdbus-qt5")
             if not qdbus:
+                logging.error("Neither plasma-apply-wallpaperimage nor qdbus found.")
                 raise RuntimeError("Neither plasma-apply-wallpaperimage nor qdbus found.")
             safe_uri = json.dumps(uri)  # Safely escapes quotes for JS
             script = f"""
@@ -91,6 +97,7 @@ def set_wallpaper(image_path):
                 """
             subprocess.run([qdbus, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script],
                            check=True)
+            logging.info(f"Successfully set wallpaper on PlasmaShell to: {uri}")
 
     elif "xfce" in desktop:
         # Dynamically finds all connected monitors/workspaces
@@ -98,27 +105,34 @@ def set_wallpaper(image_path):
         for prop in props:
             if prop.endswith("/last-image"):
                 subprocess.run(["xfconf-query", "-c", "xfce4-desktop", "-p", prop, "-s", abs_path], check=True)
-
+                logging.info(f"Successfully set wallpaper on xfce to: {abs_path}")
     elif "cinnamon" in desktop:
         subprocess.run(["gsettings", "set", "org.cinnamon.desktop.background", "picture-uri", uri], check=True)
+        logging.info(f"Successfully set wallpaper on cinnamon to: {uri}")
 
     elif "mate" in desktop:
         subprocess.run(["gsettings", "set", "org.mate.background", "picture-filename", abs_path], check=True)
-
+        logging.info(f"Successfully set wallpaper on mate to: {abs_path}")
     elif os.environ.get("WAYLAND_DISPLAY"):
-        if shutil.which("swww"):
-            subprocess.run(["swww", "img", abs_path], check=True)
+        if shutil.which("awww"):
+            subprocess.run(["awww", "img", abs_path], check=True)
+            logging.info(f"Successfully set wallpaper on swww to: {abs_path}")
         elif shutil.which("swaybg"):
             subprocess.Popen(["swaybg", "-i", abs_path, "-m", "fill"])
+            logging.info(f"Successfully set wallpaper on swaybg to: {abs_path}")
         else:
-            raise RuntimeError("No supported Wayland wallpaper utility found (install swww or swaybg).")
+            logging.error("No supported Wayland wallpaper utility found (install awww or swaybg).")
+            raise RuntimeError("No supported Wayland wallpaper utility found (install awww or swaybg).")
 
     else:
         if shutil.which("feh"):
             subprocess.run(["feh", "--bg-fill", abs_path], check=True)
+            logging.info(f"Successfully set wallpaper on feh to: {abs_path}")
         elif shutil.which("nitrogen"):
             subprocess.run(["nitrogen", "--set-zoom-fill", abs_path, "--save"], check=True)
+            logging.info(f"Successfully set wallpaper on nitrogen to: {abs_path}")
         else:
+            logging.info("No supported X11 wallpaper utility found (install feh or nitrogen).")
             raise RuntimeError("No supported X11 wallpaper utility found (install feh or nitrogen).")
 
 
@@ -127,6 +141,8 @@ def main():
 
     download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images" # my custom download path
     #cleanup_images(download_path) #deletes all the files and then download another one
+
+    logging.basicConfig(filename="reepmage_log.log", filemode="a", format="%(asctime)s | %(levelname)s | %(message)s")
 
     saved_file = download_image(download_path)
     set_wallpaper(saved_file)
