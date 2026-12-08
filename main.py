@@ -1,13 +1,48 @@
 import os
-import json
 import shutil
 import subprocess
+import sys
 import requests
 from pathlib import Path
 import logging
+import time
 
 # Updates and _toDo:
-# automatically delete older photos
+# review the delete photos function
+# GUI
+
+
+def get_autostart_path(autostart_desktop_file) -> Path:
+    config_home = os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")
+    return Path(config_home) / "autostart" / autostart_desktop_file
+
+
+def set_autostart(enable: bool, app_name, autostart_desktop_file):
+    desktop_path = get_autostart_path(autostart_desktop_file)
+
+    if enable:
+        desktop_path.parent.mkdir(parents=True, exist_ok=True)
+        python_exec = sys.executable
+        script_path = Path(__file__).resolve()
+
+        desktop_content = f"""[Desktop Entry]
+Type=Application
+Name={app_name}
+Exec="{python_exec}" "{script_path}"
+Terminal=false
+X-GNOME-Autostart-enabled=true
+"""
+        desktop_path.write_text(desktop_content, encoding="utf-8")
+        logging.info(f"Autostart enabled: {desktop_path}")
+
+    else:
+        if desktop_path.exists():
+            desktop_path.unlink()
+            logging.info("Autostart disabled.")
+
+
+def is_autostart_enabled(autostart_desktop_file) -> bool:
+    return get_autostart_path(autostart_desktop_file).exists()
 
 
 def most_recent_file(download_path):
@@ -24,37 +59,44 @@ def most_recent_file(download_path):
     return most_recent
 
 
-def cleanup_images(download_path):
-    for entry in os.scandir(download_path):
-        os.remove(entry.path)
-    saved_file=download_image(download_path)
-    set_wallpaper(saved_file)
-
-
-
 def download_image(download_path):
     os.makedirs(download_path, exist_ok=True)
 
-    api_url = "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1"
-    response = requests.get(api_url, timeout=10)
+    headers = {
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    }
+
+    # Updated with full HPImageArchive path and &mkt=en-US
+    api_url = "https://www.bing.com" + "/HPImageArchive.aspx"
+    params = {
+        "format": "js",
+        "idx": 0,
+        "n": 1,
+        "mkt": "en-US"
+    }
+    response = requests.get(api_url, params=params, headers=headers, timeout=10)
+
     response.raise_for_status()
+
+    if not response.text.strip():
+        raise RuntimeError(f"Bing API returned an empty response (status {response.status_code})")
 
     data = response.json()
     image_info = data["images"][0]
     url_base = image_info["urlbase"]
 
     for resolution in ("_UHD.jpg", "_1920x1080.jpg"):
+        filename = f"{url_base.split('id=')[1]}{resolution}"
+        file_path = os.path.join(download_path, filename)
+
+        newest_file = most_recent_file(download_path)  # checks if the file was already downloaded
+        if newest_file == filename and os.path.isfile(file_path):  # button for more security-always download new file
+            return file_path
+
         image_url = f"https://www.bing.com{url_base}{resolution}"
-        img_response = requests.get(image_url, timeout=15)
+        img_response = requests.get(image_url, headers=headers, timeout=15)
 
         if img_response.status_code == 200:
-            filename = f"{url_base.split('id=')[1]}{resolution}"
-            file_path = os.path.join(download_path, filename)
-
-            newest_file=most_recent_file(download_path) # checks if the file was already downloaded
-            if newest_file == filename: # button for more security-always download new file
-                exit(0)
-
             with open(file_path, "wb") as f:
                 f.write(img_response.content)
             return file_path
@@ -66,7 +108,6 @@ def set_wallpaper(image_path):
         logging.error(f"Wallpaper not found:{path}")
         raise FileNotFoundError(f"Wallpaper not found: {path}")
 
-
     abs_path = str(path)
     uri = path.as_uri()
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
@@ -76,28 +117,26 @@ def set_wallpaper(image_path):
         subprocess.run(["gsettings", "set", "org.gnome.desktop.background", "picture-uri-dark", uri], check=True)
         logging.info(f"Successfully set wallpaper on GNOME to: {uri}")
 
+
     elif "kde" in desktop or "plasma" in desktop:
         if shutil.which("plasma-apply-wallpaperimage"):
-            subprocess.run(["plasma-apply-wallpaperimage", abs_path], check=True)
-            logging.info(f"Successfully set wallpaper on KDE/PLASMA to: {abs_path}")
-        else:
-            qdbus = shutil.which("qdbus6") or shutil.which("qdbus") or shutil.which("qdbus-qt5")
-            if not qdbus:
-                logging.error("Neither plasma-apply-wallpaperimage nor qdbus found.")
-                raise RuntimeError("Neither plasma-apply-wallpaperimage nor qdbus found.")
-            safe_uri = json.dumps(uri)  # Safely escapes quotes for JS
-            script = f"""
-                var allDesktops = desktops();
-                for (var i = 0; i < allDesktops.length; i++) {{
-                    var d = allDesktops[i];
-                    d.wallpaperPlugin = "org.kde.image";
-                    d.currentConfigGroup = Array("Wallpaper", "org.kde.image", "General");
-                    d.writeConfig("Image", {safe_uri});
-                }}
-                """
-            subprocess.run([qdbus, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script],
-                           check=True)
-            logging.info(f"Successfully set wallpaper on PlasmaShell to: {uri}")
+
+            result = subprocess.run(
+                ["plasma-apply-wallpaperimage", abs_path],
+                capture_output=True,
+                text=True,
+                check=True
+
+            )
+            logging.info(f"plasma-apply-wallpaperimage output: {result.stdout.strip()} {result.stderr.strip()}")
+
+            if shutil.which("systemctl"):
+                res = subprocess.run(["systemctl", "--user", "restart", "plasma-plasmashell.service"], check=False)
+                if res.returncode != 0 and shutil.which("plasmashell"):
+                    subprocess.run(["pkill", "-x", "plasmashell"], check=False)
+                    subprocess.Popen(["plasmashell"], start_new_session=True)
+            logging.info("Reloaded plasmashell to apply wallpaper.")
+
 
     elif "xfce" in desktop:
         # Dynamically finds all connected monitors/workspaces
@@ -114,15 +153,15 @@ def set_wallpaper(image_path):
         subprocess.run(["gsettings", "set", "org.mate.background", "picture-filename", abs_path], check=True)
         logging.info(f"Successfully set wallpaper on mate to: {abs_path}")
     elif os.environ.get("WAYLAND_DISPLAY"):
-        if shutil.which("awww"):
-            subprocess.run(["awww", "img", abs_path], check=True)
+        if shutil.which("swww"):
+            subprocess.run(["swww", "img", abs_path], check=True)
             logging.info(f"Successfully set wallpaper on swww to: {abs_path}")
         elif shutil.which("swaybg"):
             subprocess.Popen(["swaybg", "-i", abs_path, "-m", "fill"])
             logging.info(f"Successfully set wallpaper on swaybg to: {abs_path}")
         else:
-            logging.error("No supported Wayland wallpaper utility found (install awww or swaybg).")
-            raise RuntimeError("No supported Wayland wallpaper utility found (install awww or swaybg).")
+            logging.error("No supported Wayland wallpaper utility found (install swww or swaybg).")
+            raise RuntimeError("No supported Wayland wallpaper utility found (install swww or swaybg).")
 
     else:
         if shutil.which("feh"):
@@ -137,17 +176,32 @@ def set_wallpaper(image_path):
 
 
 def main():
-    #download_path = Path.home() / "reepmage" / "Bing_images" #custom download path for general users
+    log_path = Path.home() / "PycharmProjects" / "reepmage" / "reepmage_log.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        filename=log_path,
+        level=logging.INFO,
+        filemode="a",
+        format="%(asctime)s | %(levelname)s | %(message)s"
+    )
 
-    download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images" # my custom download path
-    #cleanup_images(download_path) #deletes all the files and then download another one
+    try:
+        app_name = "reepmage"
 
-    logging.basicConfig(filename="reepmage_log.log", filemode="a", format="%(asctime)s | %(levelname)s | %(message)s")
+        autostart_desktop_file = f"{app_name}.desktop"
+        if not is_autostart_enabled(autostart_desktop_file):  # here automatically makes it start at startup
+            set_autostart(True, app_name, autostart_desktop_file)
 
-    saved_file = download_image(download_path)
-    set_wallpaper(saved_file)
+        # download_path = Path.home() / "reepmage" / "Bing_images" #custom download path for general users
+        download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images"  # my custom download path
+        time.sleep(5)
+        saved_file = download_image(download_path)
 
-
+        # Waiting for desktop environment to finish loading on startup
+        if saved_file:
+            set_wallpaper(saved_file)
+    except Exception as e:
+        logging.exception(f"Failed to update wallpaper on startup: {e}")
 
 
 if __name__ == "__main__":
