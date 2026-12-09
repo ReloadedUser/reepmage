@@ -10,9 +10,11 @@ import time
 # Updates and _toDo:
 # review the delete photos function
 # GUI
+# check in 10 seconds if wallpaper changed
 
 
-def get_autostart_path(autostart_desktop_file) -> Path:
+
+def get_autostart_path(autostart_desktop_file):
     config_home = os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")
     return Path(config_home) / "autostart" / autostart_desktop_file
 
@@ -34,14 +36,13 @@ X-GNOME-Autostart-enabled=true
 """
         desktop_path.write_text(desktop_content, encoding="utf-8")
         logging.info(f"Autostart enabled: {desktop_path}")
-
     else:
         if desktop_path.exists():
             desktop_path.unlink()
             logging.info("Autostart disabled.")
 
 
-def is_autostart_enabled(autostart_desktop_file) -> bool:
+def is_autostart_enabled(autostart_desktop_file):
     return get_autostart_path(autostart_desktop_file).exists()
 
 
@@ -55,7 +56,6 @@ def most_recent_file(download_path):
             if mod_time > most_recent_time:
                 most_recent = entry.name
                 most_recent_time = mod_time
-
     return most_recent
 
 
@@ -66,7 +66,6 @@ def download_image(download_path):
         "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }
 
-    # Updated with full HPImageArchive path and &mkt=en-US
     api_url = "https://www.bing.com" + "/HPImageArchive.aspx"
     params = {
         "format": "js",
@@ -79,6 +78,7 @@ def download_image(download_path):
     response.raise_for_status()
 
     if not response.text.strip():
+        logging.info(f"Bing API returned an empty response (status {response.status_code})")
         raise RuntimeError(f"Bing API returned an empty response (status {response.status_code})")
 
     data = response.json()
@@ -120,13 +120,11 @@ def set_wallpaper(image_path):
 
     elif "kde" in desktop or "plasma" in desktop:
         if shutil.which("plasma-apply-wallpaperimage"):
-
             result = subprocess.run(
                 ["plasma-apply-wallpaperimage", abs_path],
                 capture_output=True,
                 text=True,
                 check=True
-
             )
             logging.info(f"plasma-apply-wallpaperimage output: {result.stdout.strip()} {result.stderr.strip()}")
 
@@ -139,40 +137,50 @@ def set_wallpaper(image_path):
 
 
     elif "xfce" in desktop:
-        # Dynamically finds all connected monitors/workspaces
         props = subprocess.check_output(["xfconf-query", "-c", "xfce4-desktop", "-l"], text=True).splitlines()
         for prop in props:
             if prop.endswith("/last-image"):
                 subprocess.run(["xfconf-query", "-c", "xfce4-desktop", "-p", prop, "-s", abs_path], check=True)
                 logging.info(f"Successfully set wallpaper on xfce to: {abs_path}")
+
+
     elif "cinnamon" in desktop:
         subprocess.run(["gsettings", "set", "org.cinnamon.desktop.background", "picture-uri", uri], check=True)
         logging.info(f"Successfully set wallpaper on cinnamon to: {uri}")
 
+
     elif "mate" in desktop:
         subprocess.run(["gsettings", "set", "org.mate.background", "picture-filename", abs_path], check=True)
         logging.info(f"Successfully set wallpaper on mate to: {abs_path}")
+
+
     elif os.environ.get("WAYLAND_DISPLAY"):
         if shutil.which("swww"):
             subprocess.run(["swww", "img", abs_path], check=True)
             logging.info(f"Successfully set wallpaper on swww to: {abs_path}")
+
         elif shutil.which("swaybg"):
             subprocess.Popen(["swaybg", "-i", abs_path, "-m", "fill"])
             logging.info(f"Successfully set wallpaper on swaybg to: {abs_path}")
+
         else:
             logging.error("No supported Wayland wallpaper utility found (install swww or swaybg).")
             raise RuntimeError("No supported Wayland wallpaper utility found (install swww or swaybg).")
+
 
     else:
         if shutil.which("feh"):
             subprocess.run(["feh", "--bg-fill", abs_path], check=True)
             logging.info(f"Successfully set wallpaper on feh to: {abs_path}")
+
         elif shutil.which("nitrogen"):
             subprocess.run(["nitrogen", "--set-zoom-fill", abs_path, "--save"], check=True)
             logging.info(f"Successfully set wallpaper on nitrogen to: {abs_path}")
+
         else:
-            logging.info("No supported X11 wallpaper utility found (install feh or nitrogen).")
-            raise RuntimeError("No supported X11 wallpaper utility found (install feh or nitrogen).")
+            logging.info("OS or desktop environment not supported.")
+            raise RuntimeError("OS or desktop environment not supported.")
+
 
 
 def main():
