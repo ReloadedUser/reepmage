@@ -59,7 +59,7 @@ def most_recent_file(download_path):
     return most_recent
 
 
-def download_image(download_path):
+def download_image(download_path, always_download_file):
     os.makedirs(download_path, exist_ok=True)
 
     headers = {
@@ -90,8 +90,10 @@ def download_image(download_path):
         file_path = os.path.join(download_path, filename)
 
         newest_file = most_recent_file(download_path)  # checks if the file was already downloaded
-        if newest_file == filename and os.path.isfile(file_path):  # button for more security-always download new file
-            return file_path
+
+        if always_download_file == 1:
+            if newest_file == filename and os.path.isfile(file_path):  # button for more security-always download new file
+                return None
 
         image_url = f"https://www.bing.com{url_base}{resolution}"
         img_response = requests.get(image_url, headers=headers, timeout=15)
@@ -192,24 +194,33 @@ def main():
         filemode="a",
         format="%(asctime)s | %(levelname)s | %(message)s"
     )
+    always_download_file=1 # download image and set even if it is already set
+                           # at startup always set file, after that no
 
-    try:
-        app_name = "reepmage"
+    while True:
+        try:
+            app_name = "reepmage"
 
-        autostart_desktop_file = f"{app_name}.desktop"
-        if not is_autostart_enabled(autostart_desktop_file):  # here automatically makes it start at startup
-            set_autostart(True, app_name, autostart_desktop_file)
+            autostart_desktop_file = f"{app_name}.desktop"
+            if not is_autostart_enabled(autostart_desktop_file):  # here automatically makes it start at startup
+                set_autostart(True, app_name, autostart_desktop_file)
 
-        # download_path = Path.home() / "reepmage" / "Bing_images" #custom download path for general users
-        download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images"  # my custom download path
-        time.sleep(5)
-        saved_file = download_image(download_path)
+            # download_path = Path.home() / "reepmage" / "Bing_images" #custom download path for general users
+            download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images"  # my custom download path
+            time.sleep(5)
+            saved_file = download_image(download_path,always_download_file)
 
-        # Waiting for desktop environment to finish loading on startup
-        if saved_file:
-            set_wallpaper(saved_file)
-    except Exception as e:
-        logging.exception(f"Failed to update wallpaper on startup: {e}")
+
+            if saved_file is None:
+                pass
+            else:
+                set_wallpaper(saved_file)
+
+            always_download_file=0 #####
+        except Exception as e:
+            logging.exception(f"Failed to update wallpaper on startup: {e}")
+
+        time.sleep(10 * 60)  # sleeps 10 minutes before checking for a new wallpaper
 
 
 if __name__ == "__main__":
