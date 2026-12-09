@@ -39,7 +39,7 @@ The current code supports **Linux desktop sessions only**.
    cd reepmage
    ```
 
-2. Change the variable `
+2. Change the variable `download_path` in main.py to your custom download path for the bing photos.
 
 3. Install the Python dependency:
 
@@ -54,14 +54,13 @@ The current code supports **Linux desktop sessions only**.
    ```
 
 
-## Does it start automatically at startup?
+### Does it start automatically at startup?
 
 **Yes, on supported Linux desktop sessions.** Running `main.py` creates the autostart entry if it does not already exist. At the next login, reepmage starts automatically and remains active so it can check for a new Bing wallpaper every 10 minutes.
 
-The script waits 5 seconds when it starts, before its first wallpaper update, to give the desktop environment time to finish loading. It sets the latest available image on startup and only applies a replacement later when a new Bing image is available.
 
-To stop reepmage, stop the running `main.py` process. To disable Linux autostart, remove:
+## Bugs and suggestions & contribuiting
+If you experience a **bug** , please check the `reepmage_log.log` file. Copy its content and send me a email with it and how the bug happened.
+For new **features** , you can also email me with them.
+If you want to **contribute** to this repository , you can send a pull request with new features. Contact me for more details or suggestions.
 
-```text
-~/.config/autostart/reepmage.desktop
-```
