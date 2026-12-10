@@ -91,7 +91,7 @@ def download_image(download_path, always_download_file):
 
         newest_file = most_recent_file(download_path)  # checks if the file was already downloaded
 
-        if always_download_file == 1:
+        if always_download_file == 0:
             if newest_file == filename and os.path.isfile(file_path):  # button for more security-always download new file
                 return None
 
@@ -197,19 +197,19 @@ def main():
     always_download_file=1 # download image and set even if it is already set
                            # at startup always set file, after that no
 
+    app_name = "reepmage"
+    autostart_desktop_file = f"{app_name}.desktop"
+
+    # download_path = Path.home() / "reepmage" / "Bing_images" #custom download path for general users
+    download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images"  # my custom download path
+
+    if not is_autostart_enabled(autostart_desktop_file):  # here automatically makes it start at startup (only when the computer starts)
+        set_autostart(True, app_name, autostart_desktop_file)
+
     while True:
         try:
-            app_name = "reepmage"
-
-            autostart_desktop_file = f"{app_name}.desktop"
-            if not is_autostart_enabled(autostart_desktop_file):  # here automatically makes it start at startup
-                set_autostart(True, app_name, autostart_desktop_file)
-
-            # download_path = Path.home() / "reepmage" / "Bing_images" #custom download path for general users
-            download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images"  # my custom download path
             time.sleep(5)
             saved_file = download_image(download_path,always_download_file)
-
 
             if saved_file is None:
                 pass
