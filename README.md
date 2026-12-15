@@ -12,9 +12,16 @@
 
 The current versions supports:
 - **Linux**
-  - **Distros**:
-  - **Desktop enviroments**:
- 
+  - **Distros**: Any Linux distribution
+  - **Desktop environments**:
+    - GNOME, Ubuntu, Unity, and Budgie
+    - KDE Plasma
+    - XFCE
+    - Cinnamon
+    - MATE
+    - Other Wayland desktops using `swww` or `swaybg`
+    - Other X11 desktops using `feh` or `nitrogen`
+
 - **macOS**
 - **Windows**
 
@@ -56,4 +63,3 @@ The current versions supports:
 If you experience a **bug** , please check the `reepmage_log.log` file. Copy its content and send me a email with it and how the bug happened.
 For new **features** , you can also email me with them.
 If you want to **contribute** to this repository , you can send a pull request with new features. Contact me for more details or suggestions.
-
