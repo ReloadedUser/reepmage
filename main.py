@@ -6,11 +6,16 @@ import requests
 from pathlib import Path
 import logging
 import time
+import ctypes
 
-# Updates and _toDo:
+    # Updates and _toDo:
 # review the delete photos function
 # GUI
 # check in 10 seconds if wallpaper changed
+# detect system once, not all ifs every time
+
+# create autostart file on windows and mac
+
 
 
 
@@ -114,7 +119,39 @@ def set_wallpaper(image_path):
     uri = path.as_uri()
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
 
-    if any(de in desktop for de in ("gnome", "ubuntu", "unity", "budgie")):
+
+    if sys.platform == "darwin" or sys.platform == "Darwin":
+        mac_path = os.path.abspath(image_path)
+        script = f'tell application "Finder" to set desktop picture to POSIX file "{mac_path}"'
+        try:
+            subprocess.run(["osascript", "-e", script], check=True)
+            logging.info(f"Successfully set wallpaper on macOS to: {mac_path}")
+        except subprocess.CalledProcessError as e:
+            logging.error(f"Error when trying to change wallpaper on macOS: {e}")
+            raise RuntimeError("Error when trying to change wallpaper on macOS.") from e
+
+
+
+    elif os.name == "nt":
+        win_path = os.path.abspath(image_path)
+        SPI_SETDESKWALLPAPER = 20
+        SPIF_UPDATEINIFILE = 0x01
+        SPIF_SENDWININICHANGE = 0x02
+
+        result = ctypes.windll.user32.SystemParametersInfoW(
+            SPI_SETDESKWALLPAPER, 0, win_path, SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE
+        )
+
+        if not result:
+            err = ctypes.WinError()
+            logging.error(f"Error when trying to change wallpaper on Windows: {err}")
+            raise RuntimeError("Error when trying to change wallpaper on Windows.") from err
+
+        logging.info(f"Successfully set wallpaper on Windows to: {win_path}")
+
+
+
+    elif any(de in desktop for de in ("gnome", "ubuntu", "unity", "budgie")):
         subprocess.run(["gsettings", "set", "org.gnome.desktop.background", "picture-uri", uri], check=True)
         subprocess.run(["gsettings", "set", "org.gnome.desktop.background", "picture-uri-dark", uri], check=True)
         logging.info(f"Successfully set wallpaper on GNOME to: {uri}")
@@ -203,8 +240,8 @@ def main():
     # download_path = Path.home() / "reepmage" / "Bing_images" #custom download path for general users
     download_path = Path.home() / "PycharmProjects" / "reepmage" / "Bing_images"  # my custom download path
 
-    if not is_autostart_enabled(autostart_desktop_file):  # here automatically makes it start at startup (only when the computer starts)
-        set_autostart(True, app_name, autostart_desktop_file)
+    if sys.platform == "linux" and (not is_autostart_enabled(autostart_desktop_file)):  # here automatically makes it start at startup (only when the computer starts)
+        set_autostart(True, app_name, autostart_desktop_file)                  # just on Linux!!!!
 
     while True:
         try:
