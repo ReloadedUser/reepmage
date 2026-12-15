@@ -10,20 +10,13 @@
 
 ## Supported operating systems and desktops
 
-The current code supports **Linux desktop sessions only**. 
-
-| Linux desktop/session | Required command |
-|---|---|
-| GNOME, Ubuntu, Unity, Budgie | `gsettings` |
-| KDE Plasma | `plasma-apply-wallpaperimage` |
-| XFCE | `xfconf-query` |
-| Cinnamon | `gsettings` |
-| MATE | `gsettings` |
-| Wayland session not matched above | `swww` or `swaybg` |
-| X11 session not matched above | `feh` or `nitrogen` |
-
-
-**Windows and macOS are not supported** by the current wallpaper-setting code.
+The current versions supports:
+- **Linux**
+  - **Distros**:
+  - **Desktop enviroments**:
+ 
+- **macOS**
+- **Windows**
 
 ## Requirements
 
