@@ -47,11 +47,25 @@ The current versions supports:
    python3 -m pip install -r requirements.txt
    ```
 
-4. Run the script:
+4. Run the script in the foreground:
 
    ```bash
    python3 main.py
    ```
+
+   To run it in the background:
+
+   - **Linux/macOS:**
+
+     ```bash
+     nohup python3 main.py &
+     ```
+
+   - **Windows Command Prompt:**
+
+     ```cmd
+     start /B python main.py
+     ```
 
 
 ### Does it start automatically at startup?
